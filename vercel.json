@@ -1,0 +1,32 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "apps/frontend",
+      "buildCommand": "npm run build:packages --prefix ../.. && npm run build"
+    },
+    "backend": {
+      "root": "apps/backend",
+      "entrypoint": "src/server.ts",
+      "buildCommand": "npm run build:packages --prefix ../.. && npm run db:generate",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "analytics",
+          "format": "url",
+          "env": "ANALYTICS_SERVICE_URL"
+        }
+      ]
+    },
+    "analytics": {
+      "root": "apps/analytics-service",
+      "entrypoint": "app/main.py"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/v1/(.*)", "destination": { "service": "backend" } },
+    { "source": "/api/docs(.*)", "destination": { "service": "backend" } },
+    { "source": "/api/openapi.json", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}

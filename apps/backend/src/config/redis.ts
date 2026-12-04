@@ -5,7 +5,11 @@ let redisClient: IORedis | null = null;
 let redisAvailable = false;
 
 export function getRedisConnection(): IORedis | null {
-  if (process.env.DISABLE_REDIS === 'true' || process.env.NODE_ENV === 'test') {
+  if (
+    process.env.DISABLE_REDIS === 'true' ||
+    process.env.NODE_ENV === 'test' ||
+    (process.env.VERCEL && !process.env.REDIS_URL)
+  ) {
     return null;
   }
   if (!redisClient) {

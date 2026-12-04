@@ -86,7 +86,12 @@ def load_claim_records_from_db() -> list[dict[str, Any]] | None:
     try:
         import psycopg
 
-        clean_dsn = settings.database_url.replace("?schema=public", "")
+        clean_dsn = (
+            settings.database_url
+            .replace("schema=public&", "")
+            .replace("&schema=public", "")
+            .replace("?schema=public", "")
+        )
         with psycopg.connect(clean_dsn, connect_timeout=3) as conn:
             with conn.cursor() as cur:
                 cur.execute(

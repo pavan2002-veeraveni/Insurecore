@@ -26,7 +26,8 @@ export const env = {
   paymentWebhookSecret: requireSecret('PAYMENT_WEBHOOK_SECRET', 'dev_sandbox_webhook_secret_key'),
   signedUrlSecret: requireSecret('SIGNED_URL_SECRET', 'dev_signed_url_hmac_secret_key'),
   signedUrlTtlSeconds: Number(process.env.SIGNED_URL_TTL_SECONDS || 300),
-  localStoragePath: process.env.LOCAL_STORAGE_PATH || './storage/uploads',
+  localStoragePath:
+    process.env.LOCAL_STORAGE_PATH || (process.env.VERCEL ? '/tmp/insurecore-uploads' : './storage/uploads'),
   maxUploadSizeBytes: Number(process.env.MAX_UPLOAD_SIZE_BYTES || 10 * 1024 * 1024),
   rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000),
   rateLimitMaxRequests: Number(process.env.RATE_LIMIT_MAX_REQUESTS || 500),

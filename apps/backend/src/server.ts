@@ -31,7 +31,11 @@ async function start() {
   process.on('SIGINT', shutdown);
 }
 
-start().catch((err) => {
-  console.error('Failed to start backend server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL && require.main === module) {
+  start().catch((err) => {
+    console.error('Failed to start backend server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;
