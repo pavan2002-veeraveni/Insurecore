@@ -20,7 +20,13 @@ export function createApp() {
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || env.corsOrigins.includes(origin) || env.nodeEnv === 'test') {
+        const vercelOriginAllowed =
+          Boolean(process.env.VERCEL) &&
+          Boolean(origin) &&
+          (origin!.includes(process.env.VERCEL_URL || '___') ||
+            origin!.includes(process.env.VERCEL_PROJECT_PRODUCTION_URL || '___') ||
+            origin!.endsWith('.vercel.app'));
+        if (!origin || env.corsOrigins.includes(origin) || vercelOriginAllowed || env.nodeEnv === 'test') {
           callback(null, true);
         } else {
           callback(new Error(`Origin ${origin} not allowed by CORS`));

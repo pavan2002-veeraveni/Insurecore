@@ -3,10 +3,12 @@
   "services": {
     "frontend": {
       "root": "apps/frontend",
+      "framework": "nextjs",
       "buildCommand": "npm run build:packages --prefix ../.. && npm run build"
     },
     "backend": {
       "root": "apps/backend",
+      "framework": "express",
       "entrypoint": "src/server.ts",
       "buildCommand": "npm run build:packages --prefix ../.. && npm run db:generate",
       "bindings": [
@@ -20,6 +22,7 @@
     },
     "analytics": {
       "root": "apps/analytics-service",
+      "framework": "fastapi",
       "entrypoint": "app/main.py"
     }
   },
