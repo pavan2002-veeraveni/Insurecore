@@ -1,0 +1,115 @@
+name: InsureCore CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  js-ts-checks-and-tests:
+    name: Node/TypeScript Lint, Typecheck & Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: insurecore
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: insurecore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://insurecore:ci_test_password@localhost:5432/insurecore_test?schema=public
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci_access_secret_at_least_32_characters_long
+      JWT_REFRESH_SECRET: ci_refresh_secret_at_least_32_characters_long
+      PAYMENT_WEBHOOK_SECRET: ci_webhook_secret
+      SIGNED_URL_SECRET: ci_signed_url_secret
+      ANALYTICS_SERVICE_URL: http://localhost:8000
+      ANALYTICS_INTERNAL_API_KEY: ci_internal_key
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build shared workspace packages
+        run: npm run build:packages
+
+      - name: Generate Prisma Client & Next.js types
+        run: |
+          npm run db:generate --workspace=@insurecore/backend
+          npx --workspace=@insurecore/frontend next typegen
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Prisma migrations & seed
+        run: |
+          npm run db:migrate --workspace=@insurecore/backend
+          npm run db:seed
+
+      - name: Install & start Python FastAPI service for integration tests
+        run: |
+          python -m pip install -r apps/analytics-service/requirements.txt
+          uvicorn app.main:app --app-dir apps/analytics-service --host 127.0.0.1 --port 8000 &
+          sleep 3
+
+      - name: Run Backend API & Integration Tests
+        run: npm run test:backend
+
+      - name: Run Frontend Unit & Component Tests
+        run: npm run test:frontend
+
+  python-analytics-tests:
+    name: Python FastAPI Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: python -m pip install -r apps/analytics-service/requirements.txt
+      - name: Run pytest with coverage
+        working-directory: apps/analytics-service
+        run: pytest -v --cov=app --cov-report=term-missing
+
+  docker-build-validation:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: [js-ts-checks-and-tests, python-analytics-tests]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images with Docker Compose
+        run: docker compose build

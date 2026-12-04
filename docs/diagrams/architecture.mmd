@@ -1,0 +1,38 @@
+flowchart TB
+    subgraph ClientLayer["Client & Edge Layer"]
+        Browser["Web Browser / API Consumer"]
+        Nginx["Nginx Reverse Proxy\n(TLS, Headers, Rate Limit)"]
+    end
+
+    subgraph AppLayer["Application Services"]
+        Frontend["Next.js Frontend :3000\nApp Router + TanStack Query + Zod"]
+        Backend["Express Core API :4000\nRBAC + Transactions + Audit"]
+        Analytics["FastAPI Analytics & Rating :8000\nDecimal Engine + Claims Analytics"]
+        Worker["BullMQ Worker\nNotifications, Reconciliation, Retries"]
+    end
+
+    subgraph DataLayer["Authoritative Data & Queue"]
+        Postgres[("PostgreSQL 16\nAuthoritative System of Record")]
+        Redis[("Redis 7\nBullMQ + Rate Limit Cache")]
+        Storage[("Evidence Storage\nLocal / S3 Sandbox")]
+    end
+
+    subgraph Adapters["Sandbox / Mock Integrations"]
+        PaySandbox["Payment Gateway Sandbox\n(Signed Webhooks)"]
+        IdMock["Identity Verification Mock"]
+        NotifySandbox["Email / SMS Sandbox"]
+    end
+
+    Browser --> Nginx
+    Nginx --> Frontend
+    Nginx --> Backend
+    Frontend -->|"REST + JWT"| Backend
+    Backend -->|"Decimal Rating & Analytics"| Analytics
+    Backend -->|"Prisma ORM"| Postgres
+    Backend -->|"Enqueue Jobs"| Redis
+    Worker -->|"Process Jobs"| Redis
+    Worker -->|"Update State"| Postgres
+    Backend --> Storage
+    Backend --> PaySandbox
+    Backend --> IdMock
+    Worker --> NotifySandbox

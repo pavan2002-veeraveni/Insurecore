@@ -1,0 +1,283 @@
+{
+  "info": {
+    "_postman_id": "7d1a4f62-8b93-4e2f-9a1e-insurecore2026",
+    "name": "InsureCore API v1",
+    "description": "Complete InsureCore API collection covering Auth, Products, Quotes, Underwriting, Policies, Endorsements, Renewals, Claims, Evidence, Assessments, Appeals, Settlements, Payments, Webhooks, Analytics, and Audit Logs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "analyticsUrl", "value": "http://localhost:8000/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "productId", "value": "" },
+    { "key": "quoteId", "value": "" },
+    { "key": "applicationId", "value": "" },
+    { "key": "policyId", "value": "" },
+    { "key": "claimId", "value": "" },
+    { "key": "settlementId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Auth",
+      "item": [
+        {
+          "name": "Register Policyholder",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice.policy@example.com\",\n  \"password\": \"SecurePass123\",\n  \"firstName\": \"Alice\",\n  \"lastName\": \"Morgan\",\n  \"phone\": \"+1-555-0142\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"policyholder@insurecore.test\",\n  \"password\": \"InsureCore!2026\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Current User",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Products & Quotes",
+      "item": [
+        {
+          "name": "List Products",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "Create Quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/quotes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"coverageCodes\": [\"AUTO_COLLISION\", \"AUTO_LIABILITY\"],\n  \"deductible\": 500,\n  \"termMonths\": 12,\n  \"riskProfile\": {\n    \"age\": 34,\n    \"region\": \"US-EAST\",\n    \"priorClaimsCount\": 0,\n    \"assetValue\": 32000,\n    \"riskTier\": \"STANDARD\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit Quote to Underwriting",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/quotes/{{quoteId}}/submit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Underwriting & Policies",
+      "item": [
+        {
+          "name": "List Underwriting Applications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/underwriting/applications"
+          }
+        },
+        {
+          "name": "Record Underwriting Decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/underwriting/applications/{{applicationId}}/decisions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVED\",\n  \"reason\": \"Applicant meets all eligibility criteria and clean claim history.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Issue Policy",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/policies/issue",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quoteId\": \"{{quoteId}}\",\n  \"paymentMethodToken\": \"sandbox_card_visa_4242\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Request Endorsement",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/policies/{{policyId}}/endorsements",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endorsementType\": \"MODIFY_DEDUCTIBLE\",\n  \"description\": \"Lower deductible to 250\",\n  \"requestedChanges\": { \"deductible\": 250 }\n}"
+            }
+          }
+        },
+        {
+          "name": "Request Renewal",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/policies/{{policyId}}/renewals",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termMonths\": 12,\n  \"notes\": \"Annual renewal request\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Claims, Evidence & Appeals",
+      "item": [
+        {
+          "name": "Submit Claim",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "claim-submit-001" }
+            ],
+            "url": "{{baseUrl}}/claims",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"policyId\": \"{{policyId}}\",\n  \"claimType\": \"COLLISION\",\n  \"incidentDate\": \"2026-11-15T10:30:00.000Z\",\n  \"incidentLocation\": \"Boston, MA\",\n  \"description\": \"Rear bumper damage in parking lot collision.\",\n  \"claimedAmount\": 3500,\n  \"submitImmediately\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Record Claim Decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "claim-decide-001" }
+            ],
+            "url": "{{baseUrl}}/claims/{{claimId}}/decisions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStatus\": \"APPROVED\",\n  \"reason\": \"Repair estimate verified against collision coverage minus deductible.\",\n  \"approvedAmount\": 3000\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit Claim Appeal",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/claims/{{claimId}}/appeals",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Providing supplemental repair invoice and police incident report.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Settlements, Analytics & Audit",
+      "item": [
+        {
+          "name": "Initiate Settlement",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/settlements",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"claimId\": \"{{claimId}}\",\n  \"settlementAmount\": 3000,\n  \"payeeName\": \"Jordan Mercer\",\n  \"payeeAccountRef\": \"SANDBOX-ACCT-8841\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Process Settlement Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "settlement-pay-001" }
+            ],
+            "url": "{{baseUrl}}/settlements/{{settlementId}}/process",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentMethod\": \"ACH_SANDBOX\",\n  \"simulateFailure\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Claims Analytics",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/analytics/claims"
+          }
+        },
+        {
+          "name": "Get Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/audit-logs"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+stateDiagram-v2
+    [*] --> DRAFT
+    DRAFT --> SUBMITTED: Policyholder submits claim
+    SUBMITTED --> VALIDATING: Completeness & policy check
+    VALIDATING --> UNDER_REVIEW: Assign claims officer
+    VALIDATING --> REJECTED: Policy expired / ineligible
+    UNDER_REVIEW --> ASSESSMENT_REQUIRED: Needs specialist assessment
+    UNDER_REVIEW --> AWAITING_EVIDENCE: Request supporting documents
+    UNDER_REVIEW --> APPROVED: Claims Officer approves
+    UNDER_REVIEW --> REJECTED: Claims Officer rejects
+    ASSESSMENT_REQUIRED --> UNDER_REVIEW: Assessment completed
+    AWAITING_EVIDENCE --> UNDER_REVIEW: Evidence uploaded
+    APPROVED --> SETTLEMENT_PENDING: Settlement initiated
+    SETTLEMENT_PENDING --> SETTLEMENT_PROCESSING: Finance processes payout
+    SETTLEMENT_PROCESSING --> SETTLED: Payment webhook confirmed
+    SETTLEMENT_PROCESSING --> SETTLEMENT_PENDING: Payment failed (recoverable)
+
+    REJECTED --> APPEAL_SUBMITTED: Policyholder submits appeal
+    APPEAL_SUBMITTED --> APPEAL_UNDER_REVIEW: Reviewer assigned
+    APPEAL_UNDER_REVIEW --> APPEAL_APPROVED: Appeal upheld
+    APPEAL_UNDER_REVIEW --> APPEAL_REJECTED: Appeal denied
+    APPEAL_APPROVED --> SETTLEMENT_PENDING: Proceed to settlement
+    APPEAL_REJECTED --> FINAL_DECISION: Closed

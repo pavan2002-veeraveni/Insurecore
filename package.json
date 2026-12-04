@@ -1,0 +1,29 @@
+{
+  "name": "insurecore-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "InsureCore Digital Insurance Policy, Underwriting & Claims Management Platform",
+  "workspaces": [
+    "apps/backend",
+    "apps/frontend",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@insurecore/shared-types && npm run build --workspace=@insurecore/validation && npm run build --workspace=@insurecore/api-contracts",
+    "dev:backend": "npm run dev --workspace=@insurecore/backend",
+    "dev:worker": "npm run dev:worker --workspace=@insurecore/backend",
+    "dev:frontend": "npm run dev --workspace=@insurecore/frontend",
+    "build": "npm run build:packages && npm run build --workspace=@insurecore/backend && npm run build --workspace=@insurecore/frontend",
+    "typecheck": "npm run typecheck --workspace=@insurecore/shared-types && npm run typecheck --workspace=@insurecore/validation && npm run typecheck --workspace=@insurecore/api-contracts && npm run typecheck --workspace=@insurecore/backend && npm run typecheck --workspace=@insurecore/frontend",
+    "lint": "npm run lint --workspace=@insurecore/backend && npm run lint --workspace=@insurecore/frontend",
+    "db:migrate": "npm run db:migrate --workspace=@insurecore/backend",
+    "db:seed": "npm run db:seed --workspace=@insurecore/backend",
+    "test:backend": "npm run test --workspace=@insurecore/backend",
+    "test:frontend": "npm run test --workspace=@insurecore/frontend",
+    "test:e2e": "npm run test:e2e --workspace=@insurecore/frontend"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}

@@ -1,0 +1,53 @@
+erDiagram
+    USERS ||--o{ USER_ROLES : has
+    ROLES ||--o{ USER_ROLES : assigned
+    ROLES ||--o{ ROLE_PERMISSIONS : grants
+    PERMISSIONS ||--o{ ROLE_PERMISSIONS : defines
+    USERS ||--o{ REFRESH_TOKENS : owns
+    USERS ||--o| CUSTOMERS : profile
+    USERS ||--o| AGENTS : profile
+
+    CUSTOMERS ||--o{ CUSTOMER_ADDRESSES : has
+    CUSTOMERS ||--o{ CUSTOMER_CONTACTS : has
+    AGENTS ||--o{ AGENT_CUSTOMER_ASSIGNMENTS : manages
+    CUSTOMERS ||--o{ AGENT_CUSTOMER_ASSIGNMENTS : assigned_to
+
+    INSURANCE_PRODUCTS ||--o{ PRODUCT_VERSIONS : versions
+    INSURANCE_PRODUCTS ||--o{ PRODUCT_COVERAGES : includes
+    COVERAGES ||--o{ PRODUCT_COVERAGES : mapped
+    INSURANCE_PRODUCTS ||--o{ EXCLUSIONS : excludes
+    INSURANCE_PRODUCTS ||--o{ ELIGIBILITY_RULES : governs
+    INSURANCE_PRODUCTS ||--o{ PREMIUM_RULES : prices
+    PREMIUM_RULES ||--o{ PREMIUM_RULE_VERSIONS : versions
+
+    CUSTOMERS ||--o{ QUOTES : requests
+    INSURANCE_PRODUCTS ||--o{ QUOTES : quoted_for
+    QUOTES ||--o{ QUOTE_ITEMS : contains
+    QUOTES ||--o{ QUOTE_VERSIONS : snapshots
+    QUOTES ||--o| UNDERWRITING_APPLICATIONS : submitted_as
+    UNDERWRITING_APPLICATIONS ||--o{ UNDERWRITING_REVIEWS : reviewed_by
+    UNDERWRITING_APPLICATIONS ||--o{ UNDERWRITING_DECISIONS : decided_by
+
+    CUSTOMERS ||--o{ POLICIES : holds
+    QUOTES ||--o| POLICIES : issued_from
+    POLICIES ||--o{ INSURED_PARTIES : covers
+    POLICIES ||--o{ POLICY_COVERAGES : has
+    POLICIES ||--o{ POLICY_DOCUMENTS : stores
+    POLICIES ||--o{ ENDORSEMENTS : modified_by
+    POLICIES ||--o{ RENEWALS : renewed_by
+    POLICIES ||--o{ POLICY_STATUS_HISTORY : tracks
+
+    POLICIES ||--o{ CLAIMS : against
+    CLAIMS ||--o{ CLAIM_ITEMS : itemizes
+    CLAIMS ||--o{ CLAIM_EVIDENCE : attaches
+    CLAIMS ||--o{ CLAIM_ASSIGNMENTS : assigned
+    CLAIMS ||--o{ CLAIM_ASSESSMENTS : assessed_by
+    CLAIMS ||--o{ CLAIM_DECISIONS : decided_by
+    CLAIMS ||--o{ CLAIM_APPEALS : appealed_via
+    CLAIMS ||--o{ CLAIM_STATUS_HISTORY : tracks
+
+    CLAIMS ||--o| SETTLEMENTS : settles_into
+    SETTLEMENTS ||--o{ PAYMENTS : paid_via
+    PAYMENTS ||--o{ PAYMENT_TRANSACTIONS : logs
+    PAYMENTS ||--o{ PAYMENT_WEBHOOKS : receives
+    PAYMENTS ||--o{ PAYMENT_RECONCILIATION : reconciled_in

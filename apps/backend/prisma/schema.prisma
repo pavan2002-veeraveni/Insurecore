@@ -1,0 +1,966 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 1. AUTHENTICATION, USERS & RBAC
+// ============================================================================
+
+model User {
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  passwordHash        String               @map("password_hash")
+  firstName           String               @map("first_name")
+  lastName            String               @map("last_name")
+  isActive            Boolean              @default(true) @map("is_active")
+  emailVerified       Boolean              @default(false) @map("email_verified")
+  resetTokenHash      String?              @map("reset_token_hash")
+  resetTokenExpiresAt DateTime?            @map("reset_token_expires_at")
+  lastLoginAt         DateTime?            @map("last_login_at")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  deletedAt           DateTime?            @map("deleted_at")
+
+  userRoles           UserRole[]
+  refreshTokens       RefreshToken[]
+  loginSessions       LoginSession[]
+  customerProfile     Customer?
+  agentProfile        Agent?
+  notifications       Notification[]
+  auditLogs           AuditLog[]           @relation("AuditActor")
+  underwritingReviews UnderwritingReview[]
+  underwritingDecided UnderwritingDecision[]
+  assignedApplications UnderwritingApplication[] @relation("AssignedUnderwriter")
+  claimAssignments    ClaimAssignment[]
+  claimAssessments    ClaimAssessment[]
+  claimDecisions      ClaimDecision[]
+  appealsReviewed     ClaimAppeal[]        @relation("AppealReviewer")
+  evidenceUploaded    ClaimEvidence[]
+
+  @@map("users")
+}
+
+model Role {
+  id              String           @id @default(uuid())
+  name            String           @unique
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(uuid())
+  code            String           @unique
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId     String   @map("user_id")
+  roleId     String   @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model LoginSession {
+  id        String         @id @default(uuid())
+  userId    String         @map("user_id")
+  ipAddress String?        @map("ip_address")
+  userAgent String?        @map("user_agent")
+  revokedAt DateTime?      @map("revoked_at")
+  expiresAt DateTime       @map("expires_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("login_sessions")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  sessionId    String    @map("session_id")
+  familyId     String    @map("family_id")
+  tokenHash    String    @unique @map("token_hash")
+  replacedById String?   @map("replaced_by_id")
+  revokedAt    DateTime? @map("revoked_at")
+  expiresAt    DateTime  @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session LoginSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ============================================================================
+// 2. CUSTOMERS & AGENTS
+// ============================================================================
+
+model Customer {
+  id                   String                    @id @default(uuid())
+  userId               String                    @unique @map("user_id")
+  customerNumber       String                    @unique @map("customer_number")
+  dateOfBirth          DateTime?                 @map("date_of_birth")
+  phone                String?
+  identityStatus       String                    @default("UNVERIFIED") @map("identity_status")
+  identityReference    String?                   @map("identity_reference")
+  riskSegment          String                    @default("STANDARD") @map("risk_segment")
+  createdAt            DateTime                  @default(now()) @map("created_at")
+  updatedAt            DateTime                  @updatedAt @map("updated_at")
+  deletedAt            DateTime?                 @map("deleted_at")
+
+  user                 User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  addresses            CustomerAddress[]
+  contacts             CustomerContact[]
+  agentAssignments     AgentCustomerAssignment[]
+  quotes               Quote[]
+  policies             Policy[]
+  claims               Claim[]
+
+  @@map("customers")
+}
+
+model CustomerAddress {
+  id         String   @id @default(uuid())
+  customerId String   @map("customer_id")
+  type       String   @default("PRIMARY")
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  postalCode String   @map("postal_code")
+  country    String   @default("US")
+  isPrimary  Boolean  @default(true) @map("is_primary")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_addresses")
+}
+
+model CustomerContact {
+  id         String   @id @default(uuid())
+  customerId String   @map("customer_id")
+  name       String
+  relation   String
+  phone      String
+  email      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_contacts")
+}
+
+model Agent {
+  id                  String                    @id @default(uuid())
+  userId              String                    @unique @map("user_id")
+  agentCode           String                    @unique @map("agent_code")
+  licenseNumber       String                    @unique @map("license_number")
+  region              String
+  commissionRate      Decimal                   @default(0.0800) @db.Decimal(6, 4) @map("commission_rate")
+  createdAt           DateTime                  @default(now()) @map("created_at")
+  updatedAt           DateTime                  @updatedAt @map("updated_at")
+
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  customerAssignments AgentCustomerAssignment[]
+  quotes              Quote[]
+  policies            Policy[]
+
+  @@map("agents")
+}
+
+model AgentCustomerAssignment {
+  id         String   @id @default(uuid())
+  agentId    String   @map("agent_id")
+  customerId String   @map("customer_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  isActive   Boolean  @default(true) @map("is_active")
+
+  agent      Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, customerId])
+  @@map("agent_customer_assignments")
+}
+
+// ============================================================================
+// 3. PRODUCTS, COVERAGES, EXCLUSIONS & RATING RULES
+// ============================================================================
+
+model InsuranceProduct {
+  id               String            @id @default(uuid())
+  code             String            @unique
+  name             String
+  category         String
+  description      String
+  basePremium      Decimal           @db.Decimal(14, 2) @map("base_premium")
+  minDeductible    Decimal           @db.Decimal(14, 2) @map("min_deductible")
+  maxDeductible    Decimal           @db.Decimal(14, 2) @map("max_deductible")
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  versions         ProductVersion[]
+  productCoverages ProductCoverage[]
+  exclusions       Exclusion[]
+  eligibilityRules EligibilityRule[]
+  premiumRules     PremiumRule[]
+  quotes           Quote[]
+  policies         Policy[]
+
+  @@map("insurance_products")
+}
+
+model ProductVersion {
+  id            String           @id @default(uuid())
+  productId     String           @map("product_id")
+  versionNumber Int              @map("version_number")
+  effectiveFrom DateTime         @map("effective_from")
+  effectiveTo   DateTime?        @map("effective_to")
+  termsSummary  String           @map("terms_summary")
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  product       InsuranceProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, versionNumber])
+  @@map("product_versions")
+}
+
+model Coverage {
+  id               String            @id @default(uuid())
+  code             String            @unique
+  name             String
+  description      String
+  defaultLimit     Decimal           @db.Decimal(14, 2) @map("default_limit")
+  baseRate         Decimal           @db.Decimal(14, 2) @map("base_rate")
+  isOptional       Boolean           @default(false) @map("is_optional")
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  productCoverages ProductCoverage[]
+  policyCoverages  PolicyCoverage[]
+
+  @@map("coverages")
+}
+
+model ProductCoverage {
+  id         String           @id @default(uuid())
+  productId  String           @map("product_id")
+  coverageId String           @map("coverage_id")
+  limitAmount Decimal         @db.Decimal(14, 2) @map("limit_amount")
+  isRequired Boolean          @default(false) @map("is_required")
+
+  product    InsuranceProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  coverage   Coverage         @relation(fields: [coverageId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, coverageId])
+  @@map("product_coverages")
+}
+
+model Exclusion {
+  id          String           @id @default(uuid())
+  productId   String           @map("product_id")
+  code        String
+  title       String
+  description String
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  product     InsuranceProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, code])
+  @@map("exclusions")
+}
+
+model EligibilityRule {
+  id             String           @id @default(uuid())
+  productId      String           @map("product_id")
+  ruleCode       String           @map("rule_code")
+  ruleVersion    String           @map("rule_version")
+  conditionJson  Json             @map("condition_json")
+  failureCode    String           @map("failure_code")
+  failureMessage String           @map("failure_message")
+  isActive       Boolean          @default(true) @map("is_active")
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  product        InsuranceProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, ruleCode, ruleVersion])
+  @@map("eligibility_rules")
+}
+
+model PremiumRule {
+  id          String               @id @default(uuid())
+  productId   String               @map("product_id")
+  name        String
+  description String
+  createdAt   DateTime             @default(now()) @map("created_at")
+
+  product     InsuranceProduct     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  versions    PremiumRuleVersion[]
+
+  @@map("premium_rules")
+}
+
+model PremiumRuleVersion {
+  id            String      @id @default(uuid())
+  premiumRuleId String      @map("premium_rule_id")
+  versionTag    String      @map("version_tag")
+  formulaConfig Json        @map("formula_config")
+  effectiveFrom DateTime    @map("effective_from")
+  isActive      Boolean     @default(true) @map("is_active")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  premiumRule   PremiumRule @relation(fields: [premiumRuleId], references: [id], onDelete: Cascade)
+
+  @@unique([premiumRuleId, versionTag])
+  @@map("premium_rule_versions")
+}
+
+// ============================================================================
+// 4. QUOTES & UNDERWRITING
+// ============================================================================
+
+model Quote {
+  id                     String                  @id @default(uuid())
+  quoteNumber            String                  @unique @map("quote_number")
+  customerId             String                  @map("customer_id")
+  productId              String                  @map("product_id")
+  agentId                String?                 @map("agent_id")
+  status                 String                  @default("CALCULATED")
+  ruleVersion            String                  @map("rule_version")
+  deductible             Decimal                 @db.Decimal(14, 2)
+  termMonths             Int                     @default(12) @map("term_months")
+  basePremium            Decimal                 @db.Decimal(14, 2) @map("base_premium")
+  coveragePremium        Decimal                 @db.Decimal(14, 2) @map("coverage_premium")
+  adjustmentsTotal       Decimal                 @db.Decimal(14, 2) @map("adjustments_total")
+  totalPremium           Decimal                 @db.Decimal(14, 2) @map("total_premium")
+  riskProfileJson        Json                    @map("risk_profile_json")
+  calculationBreakdown   Json                    @map("calculation_breakdown")
+  eligibilityResult      Json                    @map("eligibility_result")
+  validUntil             DateTime                @map("valid_until")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+
+  customer               Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product                InsuranceProduct        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  agent                  Agent?                  @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  items                  QuoteItem[]
+  versions               QuoteVersion[]
+  underwritingApp        UnderwritingApplication?
+  issuedPolicy           Policy?
+
+  @@index([customerId, status])
+  @@map("quotes")
+}
+
+model QuoteItem {
+  id           String  @id @default(uuid())
+  quoteId      String  @map("quote_id")
+  coverageCode String  @map("coverage_code")
+  coverageName String  @map("coverage_name")
+  limitAmount  Decimal @db.Decimal(14, 2) @map("limit_amount")
+  premiumShare Decimal @db.Decimal(14, 2) @map("premium_share")
+
+  quote        Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+  @@map("quote_items")
+}
+
+model QuoteVersion {
+  id                   String   @id @default(uuid())
+  quoteId              String   @map("quote_id")
+  versionNumber        Int      @map("version_number")
+  ruleVersion          String   @map("rule_version")
+  totalPremium         Decimal  @db.Decimal(14, 2) @map("total_premium")
+  calculationBreakdown Json     @map("calculation_breakdown")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  quote                Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([quoteId, versionNumber])
+  @@map("quote_versions")
+}
+
+model UnderwritingApplication {
+  id                    String                 @id @default(uuid())
+  applicationNumber     String                 @unique @map("application_number")
+  quoteId               String                 @unique @map("quote_id")
+  assignedUnderwriterId String?                @map("assigned_underwriter_id")
+  status                String                 @default("PENDING_REVIEW")
+  riskScore             Int                    @default(50) @map("risk_score")
+  submittedAt           DateTime               @default(now()) @map("submitted_at")
+  updatedAt             DateTime               @updatedAt @map("updated_at")
+
+  quote                 Quote                  @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  assignedUnderwriter   User?                  @relation("AssignedUnderwriter", fields: [assignedUnderwriterId], references: [id], onDelete: SetNull)
+  reviews               UnderwritingReview[]
+  decisions             UnderwritingDecision[]
+
+  @@index([status, assignedUnderwriterId])
+  @@map("underwriting_applications")
+}
+
+model UnderwritingReview {
+  id            String                  @id @default(uuid())
+  applicationId String                  @map("application_id")
+  reviewerId    String                  @map("reviewer_id")
+  notes         String
+  riskAssessment Json                   @map("risk_assessment")
+  createdAt     DateTime                @default(now()) @map("created_at")
+
+  application   UnderwritingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  reviewer      User                    @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@map("underwriting_reviews")
+}
+
+model UnderwritingDecision {
+  id              String                  @id @default(uuid())
+  applicationId   String                  @map("application_id")
+  decidedById     String                  @map("decided_by_id")
+  decision        String
+  reason          String
+  conditions      String?
+  adjustedPremium Decimal?                @db.Decimal(14, 2) @map("adjusted_premium")
+  createdAt       DateTime                @default(now()) @map("created_at")
+
+  application     UnderwritingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  decidedBy       User                    @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@map("underwriting_decisions")
+}
+
+// ============================================================================
+// 5. POLICIES, ENDORSEMENTS & RENEWALS
+// ============================================================================
+
+model Policy {
+  id             String                @id @default(uuid())
+  policyNumber   String                @unique @map("policy_number")
+  quoteId        String                @unique @map("quote_id")
+  customerId     String                @map("customer_id")
+  productId      String                @map("product_id")
+  agentId        String?               @map("agent_id")
+  status         String                @default("ACTIVE")
+  effectiveDate  DateTime              @map("effective_date")
+  expirationDate DateTime              @map("expiration_date")
+  deductible     Decimal               @db.Decimal(14, 2)
+  annualPremium  Decimal               @db.Decimal(14, 2) @map("annual_premium")
+  ruleVersion    String                @map("rule_version")
+  issuedAt       DateTime              @default(now()) @map("issued_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  quote          Quote                 @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  customer       Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product        InsuranceProduct      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  agent          Agent?                @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  insuredParties InsuredParty[]
+  coverages      PolicyCoverage[]
+  documents      PolicyDocument[]
+  endorsements   Endorsement[]
+  renewals       Renewal[]
+  statusHistory  PolicyStatusHistory[]
+  claims         Claim[]
+
+  @@index([customerId, status])
+  @@index([expirationDate])
+  @@map("policies")
+}
+
+model InsuredParty {
+  id           String   @id @default(uuid())
+  policyId     String   @map("policy_id")
+  fullName     String   @map("full_name")
+  relationship String   @default("PRIMARY_INSURED")
+  dateOfBirth  DateTime? @map("date_of_birth")
+  isPrimary    Boolean  @default(true) @map("is_primary")
+
+  policy       Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+  @@map("insured_parties")
+}
+
+model PolicyCoverage {
+  id           String   @id @default(uuid())
+  policyId     String   @map("policy_id")
+  coverageId   String   @map("coverage_id")
+  coverageCode String   @map("coverage_code")
+  limitAmount  Decimal  @db.Decimal(14, 2) @map("limit_amount")
+  deductible   Decimal  @db.Decimal(14, 2)
+
+  policy       Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  coverage     Coverage @relation(fields: [coverageId], references: [id], onDelete: Restrict)
+
+  @@unique([policyId, coverageId])
+  @@map("policy_coverages")
+}
+
+model PolicyDocument {
+  id           String   @id @default(uuid())
+  policyId     String   @map("policy_id")
+  documentType String   @map("document_type")
+  title        String
+  storageKey   String   @map("storage_key")
+  mimeType     String   @map("mime_type")
+  checksum     String
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  policy       Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+  @@map("policy_documents")
+}
+
+model Endorsement {
+  id               String    @id @default(uuid())
+  endorsementNumber String   @unique @map("endorsement_number")
+  policyId         String    @map("policy_id")
+  endorsementType  String    @map("endorsement_type")
+  description      String
+  requestedChanges Json      @map("requested_changes")
+  premiumDelta     Decimal   @default(0.00) @db.Decimal(14, 2) @map("premium_delta")
+  status           String    @default("PENDING")
+  decisionReason   String?   @map("decision_reason")
+  effectiveDate    DateTime? @map("effective_date")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  policy           Policy    @relation(fields: [policyId], references: [id], onDelete: Restrict)
+
+  @@index([policyId, status])
+  @@map("endorsements")
+}
+
+model Renewal {
+  id                 String   @id @default(uuid())
+  renewalNumber      String   @unique @map("renewal_number")
+  policyId           String   @map("policy_id")
+  previousExpiration DateTime @map("previous_expiration")
+  newExpiration      DateTime @map("new_expiration")
+  renewalPremium     Decimal  @db.Decimal(14, 2) @map("renewal_premium")
+  status             String   @default("COMPLETED")
+  notes              String?
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  policy             Policy   @relation(fields: [policyId], references: [id], onDelete: Restrict)
+
+  @@index([policyId])
+  @@map("renewals")
+}
+
+model PolicyStatusHistory {
+  id             String   @id @default(uuid())
+  policyId       String   @map("policy_id")
+  previousStatus String?  @map("previous_status")
+  newStatus      String   @map("new_status")
+  reason         String
+  changedById    String   @map("changed_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  policy         Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+  @@map("policy_status_history")
+}
+
+// ============================================================================
+// 6. CLAIMS, EVIDENCE, ASSESSMENTS & APPEALS
+// ============================================================================
+
+model Claim {
+  id                String               @id @default(uuid())
+  claimNumber       String               @unique @map("claim_number")
+  policyId          String               @map("policy_id")
+  customerId        String               @map("customer_id")
+  claimType         String               @map("claim_type")
+  status            String               @default("DRAFT")
+  incidentDate      DateTime             @map("incident_date")
+  incidentLocation  String               @map("incident_location")
+  description       String
+  claimedAmount     Decimal              @db.Decimal(14, 2) @map("claimed_amount")
+  eligibleAmount    Decimal?             @db.Decimal(14, 2) @map("eligible_amount")
+  approvedAmount    Decimal?             @db.Decimal(14, 2) @map("approved_amount")
+  deductibleApplied Decimal?             @db.Decimal(14, 2) @map("deductible_applied")
+  submissionHash    String?              @unique @map("submission_hash")
+  submittedAt       DateTime?            @map("submitted_at")
+  closedAt          DateTime?            @map("closed_at")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  policy            Policy               @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  customer          Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items             ClaimItem[]
+  evidence          ClaimEvidence[]
+  assignments       ClaimAssignment[]
+  assessments       ClaimAssessment[]
+  decisions         ClaimDecision[]
+  appeals           ClaimAppeal[]
+  statusHistory     ClaimStatusHistory[]
+  settlement        Settlement?
+
+  @@index([customerId, status])
+  @@index([policyId, status])
+  @@index([status])
+  @@map("claims")
+}
+
+model ClaimItem {
+  id            String  @id @default(uuid())
+  claimId       String  @map("claim_id")
+  title         String
+  category      String
+  claimedAmount Decimal @db.Decimal(14, 2) @map("claimed_amount")
+  description   String?
+
+  claim         Claim   @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@map("claim_items")
+}
+
+model ClaimEvidence {
+  id           String   @id @default(uuid())
+  claimId      String   @map("claim_id")
+  uploadedById String   @map("uploaded_by_id")
+  fileName     String   @map("file_name")
+  mimeType     String   @map("mime_type")
+  sizeBytes    Int      @map("size_bytes")
+  storageKey   String   @unique @map("storage_key")
+  checksum     String
+  scanStatus   String   @default("CLEAN") @map("scan_status")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  claim        Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([claimId])
+  @@map("claim_evidence")
+}
+
+model ClaimAssignment {
+  id         String   @id @default(uuid())
+  claimId    String   @map("claim_id")
+  officerId  String   @map("officer_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  isActive   Boolean  @default(true) @map("is_active")
+
+  claim      Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  officer    User     @relation(fields: [officerId], references: [id], onDelete: Restrict)
+
+  @@index([claimId, isActive])
+  @@index([officerId, isActive])
+  @@map("claim_assignments")
+}
+
+model ClaimAssessment {
+  id                String   @id @default(uuid())
+  claimId           String   @map("claim_id")
+  assessorId        String   @map("assessor_id")
+  findings          String
+  recommendedAmount Decimal  @db.Decimal(14, 2) @map("recommended_amount")
+  coverageVerified  Boolean  @map("coverage_verified")
+  fraudRiskFlag     Boolean  @default(false) @map("fraud_risk_flag")
+  calculationData   Json?    @map("calculation_data")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  claim             Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  assessor          User     @relation(fields: [assessorId], references: [id], onDelete: Restrict)
+
+  @@index([claimId])
+  @@map("claim_assessments")
+}
+
+model ClaimDecision {
+  id             String   @id @default(uuid())
+  claimId        String   @map("claim_id")
+  decidedById    String   @map("decided_by_id")
+  decision       String
+  reason         String
+  approvedAmount Decimal? @db.Decimal(14, 2) @map("approved_amount")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  claim          Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  decidedBy      User     @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([claimId])
+  @@map("claim_decisions")
+}
+
+model ClaimAppeal {
+  id              String    @id @default(uuid())
+  appealNumber    String    @unique @map("appeal_number")
+  claimId         String    @map("claim_id")
+  reason          String
+  additionalNotes String?   @map("additional_notes")
+  status          String    @default("APPEAL_SUBMITTED")
+  reviewerId      String?   @map("reviewer_id")
+  decisionReason  String?   @map("decision_reason")
+  decidedAt       DateTime? @map("decided_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  claim           Claim     @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  reviewer        User?     @relation("AppealReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([claimId])
+  @@map("claim_appeals")
+}
+
+model ClaimStatusHistory {
+  id             String   @id @default(uuid())
+  claimId        String   @map("claim_id")
+  previousStatus String?  @map("previous_status")
+  newStatus      String   @map("new_status")
+  actorId        String   @map("actor_id")
+  reason         String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  claim          Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId, createdAt])
+  @@map("claim_status_history")
+}
+
+// ============================================================================
+// 7. SETTLEMENTS & PAYMENTS
+// ============================================================================
+
+model Settlement {
+  id               String    @id @default(uuid())
+  settlementNumber String    @unique @map("settlement_number")
+  claimId          String    @unique @map("claim_id")
+  settlementAmount Decimal   @db.Decimal(14, 2) @map("settlement_amount")
+  payeeName        String    @map("payee_name")
+  payeeAccountRef  String    @map("payee_account_ref")
+  status           String    @default("PENDING")
+  initiatedById    String    @map("initiated_by_id")
+  notes            String?
+  settledAt        DateTime? @map("settled_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  claim            Claim     @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  payments         Payment[]
+
+  @@index([status])
+  @@map("settlements")
+}
+
+model Payment {
+  id             String                  @id @default(uuid())
+  paymentNumber  String                  @unique @map("payment_number")
+  settlementId   String                  @map("settlement_id")
+  amount         Decimal                 @db.Decimal(14, 2)
+  currency       String                  @default("USD")
+  paymentMethod  String                  @map("payment_method")
+  providerRef    String?                 @unique @map("provider_ref")
+  idempotencyKey String                  @unique @map("idempotency_key")
+  status         String                  @default("INITIATED")
+  failureReason  String?                 @map("failure_reason")
+  createdAt      DateTime                @default(now()) @map("created_at")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
+
+  settlement     Settlement              @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  transactions   PaymentTransaction[]
+  webhooks       PaymentWebhook[]
+  reconciliation PaymentReconciliation[]
+
+  @@index([settlementId])
+  @@index([status])
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id              String   @id @default(uuid())
+  paymentId       String   @map("payment_id")
+  transactionType String   @map("transaction_type")
+  amount          Decimal  @db.Decimal(14, 2)
+  status          String
+  providerPayload Json?    @map("provider_payload")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  payment         Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@map("payment_transactions")
+}
+
+model PaymentWebhook {
+  id              String    @id @default(uuid())
+  paymentId       String?   @map("payment_id")
+  providerEventId String    @unique @map("provider_event_id")
+  eventType       String    @map("event_type")
+  signatureValid  Boolean   @map("signature_valid")
+  payload         Json
+  status          String    @default("PROCESSED")
+  processedAt     DateTime? @map("processed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  payment         Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@map("payment_webhooks")
+}
+
+model PaymentReconciliation {
+  id             String   @id @default(uuid())
+  paymentId      String   @map("payment_id")
+  expectedAmount Decimal  @db.Decimal(14, 2) @map("expected_amount")
+  settledAmount  Decimal  @db.Decimal(14, 2) @map("settled_amount")
+  status         String
+  discrepancy    Decimal  @default(0.00) @db.Decimal(14, 2)
+  reconciledById String   @map("reconciled_by_id")
+  reconciledAt   DateTime @default(now()) @map("reconciled_at")
+
+  payment        Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@map("payment_reconciliation")
+}
+
+// ============================================================================
+// 8. SYSTEM, AUDIT, NOTIFICATIONS, IDEMPOTENCY & JOBS
+// ============================================================================
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  actorId       String?  @map("actor_id")
+  actorRole     String   @map("actor_role")
+  action        String
+  entityType    String   @map("entity_type")
+  entityId      String   @map("entity_id")
+  previousState Json?    @map("previous_state")
+  newState      Json?    @map("new_state")
+  requestId     String   @map("request_id")
+  ipAddress     String?  @map("ip_address")
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  actor         User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  channel   String    @default("IN_APP")
+  title     String
+  message   String
+  status    String    @default("SENT")
+  readAt    DateTime? @map("read_at")
+  metadata  Json?
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model NotificationTemplate {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  channel   String
+  subject   String
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("notification_templates")
+}
+
+model IntegrationEvent {
+  id          String   @id @default(uuid())
+  provider    String
+  operation   String
+  status      String
+  requestData Json?    @map("request_data")
+  responseData Json?   @map("response_data")
+  errorText   String?  @map("error_text")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([provider, createdAt])
+  @@map("integration_events")
+}
+
+model WebhookEvent {
+  id          String   @id @default(uuid())
+  source      String
+  eventId     String   @unique @map("event_id")
+  eventType   String   @map("event_type")
+  payload     Json
+  status      String   @default("RECEIVED")
+  attempts    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("webhook_events")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid())
+  scope        String
+  key          String
+  responseCode Int      @map("response_code")
+  responseBody Json     @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at")
+  expiresAt    DateTime @map("expires_at")
+
+  @@unique([scope, key])
+  @@map("idempotency_keys")
+}
+
+model BackgroundJobRecord {
+  id          String    @id @default(uuid())
+  queueName   String    @map("queue_name")
+  jobId       String    @map("job_id")
+  jobName     String    @map("job_name")
+  status      String
+  attempts    Int       @default(0)
+  payload     Json?
+  errorText   String?   @map("error_text")
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([queueName, status])
+  @@map("background_job_records")
+}

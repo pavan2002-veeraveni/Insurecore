@@ -1,0 +1,11 @@
+# InsureCore Repository Code Owners
+# Changes to rating rules, migrations, security, and CI require explicit review.
+
+*                                         @insurecore-maintainers
+/apps/backend/prisma/                     @insurecore-db-architects @insurecore-maintainers
+/apps/analytics-service/app/services/     @insurecore-actuarial @insurecore-maintainers
+/apps/analytics-service/app/core/         @insurecore-actuarial @insurecore-maintainers
+/apps/backend/src/middleware/             @insurecore-security @insurecore-maintainers
+/apps/backend/src/modules/auth/           @insurecore-security @insurecore-maintainers
+/docs/SECURITY.md                         @insurecore-security
+/.github/workflows/                       @insurecore-devops @insurecore-maintainers

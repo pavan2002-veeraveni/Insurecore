@@ -1,0 +1,18 @@
+FROM node:20-alpine
+RUN apk add --no-cache openssl
+
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY package.json ./
+COPY packages ./packages
+COPY apps/backend ./apps/backend
+COPY apps/frontend/package.json ./apps/frontend/package.json
+
+RUN npm install --workspaces --include-workspace-root
+RUN npm run build:packages
+RUN npm run db:generate --workspace=@insurecore/backend
+RUN npm run build --workspace=@insurecore/backend
+
+WORKDIR /app/apps/backend
+CMD ["node", "dist/jobs/worker.js"]

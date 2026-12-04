@@ -1,0 +1,63 @@
+name: InsureCore CD Pipeline
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    name: Build & Tag Release Images
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release containers
+        run: |
+          echo "Building release images for tag ${GITHUB_SHA}"
+          docker compose build
+
+  deploy-staging:
+    name: Deploy to Staging & Smoke Test
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Staging Migration & Health Verification
+        run: |
+          echo "Deploying image tag ${{ needs.build-and-push.outputs.image_tag }} to staging"
+          echo "1. Run prisma migrate deploy against staging DB"
+          echo "2. Rolling restart staging containers"
+          echo "3. Verify /health and /ready endpoints"
+
+  deploy-production:
+    name: Deploy to Production (Approval Required)
+    needs: [build-and-push, deploy-staging]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.environment == 'production'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production Rollout & Health Verification
+        run: |
+          echo "Production approval granted for ${{ needs.build-and-push.outputs.image_tag }}"
+          echo "1. Pre-deploy PostgreSQL snapshot via infrastructure/scripts/backup-db.sh"
+          echo "2. Execute prisma migrate deploy"
+          echo "3. Deploy services & verify /health + /ready"
+          echo "4. On failure, rollback to previous release tag"
