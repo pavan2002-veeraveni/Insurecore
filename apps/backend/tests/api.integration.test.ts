@@ -427,4 +427,73 @@ describe('InsureCore Backend API, Security, Concurrency & Incident Regression Su
       .set('Authorization', `Bearer ${adminToken}`);
     expect(delAudit.status).toBe(404);
   });
+
+  it('verifies agent isolation, endorsement approval, claim assessment, payment reconciliation, and analytics proxy', async () => {
+    const agent = await loginAs('agent@insurecore.test');
+    const ph2 = await loginAs('policyholder2@insurecore.test');
+
+    // Agent cannot read unassigned customer 2 record (403)
+    const agentIdor = await request(app)
+      .get(`/api/v1/customers/${ph2.user.customerId}`)
+      .set('Authorization', `Bearer ${agent.accessToken}`);
+    expect(agentIdor.status).toBe(403);
+
+    // Underwriter approves pending seeded endorsement
+    const ph1Pols = await request(app)
+      .get('/api/v1/policies')
+      .set('Authorization', `Bearer ${ph1Token}`);
+    const polWithEnd = ph1Pols.body.data.find((p: { policyNumber: string }) => p.policyNumber === 'POL-2026-10001');
+    const pendingEnd = polWithEnd.endorsements.find((e: { status: string }) => e.status === 'PENDING');
+    if (pendingEnd) {
+      const endApprove = await request(app)
+        .patch(`/api/v1/policies/${polWithEnd.id}/endorsements/${pendingEnd.id}`)
+        .set('Authorization', `Bearer ${underwriterToken}`)
+        .send({ decision: 'APPROVED', reason: 'Roadside rider approved' });
+      expect(endApprove.status).toBe(200);
+      expect(endApprove.body.data.status).toBe('APPROVED');
+    }
+
+    // Claims Officer assigns and records assessment on CLM-2026-0001
+    const claimsUser = await loginAs('claims@insurecore.test');
+    const clmList = await request(app)
+      .get('/api/v1/claims')
+      .set('Authorization', `Bearer ${claimsToken}`);
+    const targetClaim = clmList.body.data.find((c: { claimNumber: string }) => c.claimNumber === 'CLM-2026-0001');
+
+    const assignRes = await request(app)
+      .post(`/api/v1/claims/${targetClaim.id}/assign`)
+      .set('Authorization', `Bearer ${claimsToken}`)
+      .send({ officerId: claimsUser.user.id });
+    expect(assignRes.status).toBe(200);
+
+    const assessRes = await request(app)
+      .post(`/api/v1/claims/${targetClaim.id}/assess`)
+      .set('Authorization', `Bearer ${claimsToken}`)
+      .send({
+        findings: 'Inspected front fender repair estimate and verified parts pricing.',
+        recommendedAmount: 3500,
+        coverageVerified: true,
+        fraudRiskFlag: false,
+      });
+    expect(assessRes.status).toBe(201);
+
+    // Finance Officer reconciles payment
+    const payList = await request(app)
+      .get('/api/v1/payments')
+      .set('Authorization', `Bearer ${financeToken}`);
+    const succeededPay = payList.body.data.find((p: { status: string }) => p.status === 'SUCCEEDED');
+    const recRes = await request(app)
+      .post('/api/v1/payments/reconcile')
+      .set('Authorization', `Bearer ${financeToken}`)
+      .send({ paymentId: succeededPay.id, settledAmount: Number(succeededPay.amount) });
+    expect(recRes.status).toBe(201);
+    expect(recRes.body.data.status).toBe('MATCHED');
+
+    // Admin queries FastAPI analytics reports proxy
+    const repRes = await request(app)
+      .get('/api/v1/analytics/reports')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(repRes.status).toBe(200);
+    expect(repRes.body.data.analytics.advisory_only).toBe(true);
+  });
 });

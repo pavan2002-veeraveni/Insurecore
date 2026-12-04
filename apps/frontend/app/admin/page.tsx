@@ -1,6 +1,7 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bar,
   BarChart,
@@ -11,8 +12,9 @@ import {
   YAxis,
 } from 'recharts';
 import { AppShell } from '@/components/layout/AppShell';
-import { Badge, Card, CardContent, CardHeader, SkeletonRows } from '@/components/ui/primitives';
+import { Badge, Button, Card, CardContent, CardHeader, Input, Select, SkeletonRows } from '@/components/ui/primitives';
 import { apiFetch } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 interface ReportsResponse {
   analytics: {
@@ -51,7 +53,32 @@ interface AuditItem {
   actor: { email: string } | null;
 }
 
+interface AdminUserRow {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  isActive: boolean;
+  roles: string[];
+}
+
+interface AdminProductRow {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  basePremium: string;
+  isActive: boolean;
+}
+
 export default function AdminPortalPage() {
+  const { notify } = useAuth();
+  const queryClient = useQueryClient();
+  const [prodCode, setProdCode] = useState('');
+  const [prodName, setProdName] = useState('');
+  const [prodCategory, setProdCategory] = useState('AUTO');
+  const [prodBase, setProdBase] = useState(500);
+
   const { data: report, isLoading: repLoading } = useQuery({
     queryKey: ['admin-reports'],
     queryFn: async () => (await apiFetch<ReportsResponse>('/analytics/reports')).data,
@@ -60,6 +87,66 @@ export default function AdminPortalPage() {
   const { data: auditLogs, isLoading: auditLoading } = useQuery({
     queryKey: ['admin-audit-logs'],
     queryFn: async () => (await apiFetch<AuditItem[]>('/audit-logs?limit=20')).data,
+  });
+
+  const { data: users } = useQuery({
+    queryKey: ['admin-users'],
+    queryFn: async () => (await apiFetch<AdminUserRow[]>('/users?limit=50')).data,
+  });
+
+  const { data: products } = useQuery({
+    queryKey: ['admin-products'],
+    queryFn: async () => (await apiFetch<AdminProductRow[]>('/products?includeInactive=true')).data,
+  });
+
+  const createProductMutation = useMutation({
+    mutationFn: () =>
+      apiFetch('/products', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: prodCode,
+          name: prodName,
+          category: prodCategory,
+          description: `${prodName} enterprise coverage plan`,
+          basePremium: Number(prodBase),
+          minDeductible: 250,
+          maxDeductible: 5000,
+        }),
+      }),
+    onSuccess: () => {
+      setProdCode('');
+      setProdName('');
+      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
+      notify('Product created and audited', 'success');
+    },
+    onError: (err) => notify((err as Error).message, 'error'),
+  });
+
+  const toggleProductMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+      apiFetch(`/products/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
+      notify('Product status updated', 'success');
+    },
+    onError: (err) => notify((err as Error).message, 'error'),
+  });
+
+  const toggleUserMutation = useMutation({
+    mutationFn: ({ id, roles, isActive }: { id: string; roles: string[]; isActive: boolean }) =>
+      apiFetch(`/users/${id}/roles`, {
+        method: 'PATCH',
+        body: JSON.stringify({ roles, isActive }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+      notify('User access updated and audited', 'success');
+    },
+    onError: (err) => notify((err as Error).message, 'error'),
   });
 
   const chartData = Object.entries(report?.analytics?.summary?.claims_by_status || {}).map(([status, count]) => ({
@@ -145,6 +232,90 @@ export default function AdminPortalPage() {
             </div>
           </>
         )}
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <h2 className="font-bold text-slate-900">Insurance Product Management</h2>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-2 sm:grid-cols-5">
+                <Input placeholder="Code (e.g. LIFE_V1)" value={prodCode} onChange={(e) => setProdCode(e.target.value)} />
+                <Input placeholder="Product Name" value={prodName} onChange={(e) => setProdName(e.target.value)} />
+                <Select value={prodCategory} onChange={(e) => setProdCategory(e.target.value)}>
+                  <option value="AUTO">AUTO</option>
+                  <option value="PROPERTY">PROPERTY</option>
+                  <option value="HEALTH">HEALTH</option>
+                  <option value="CYBER">CYBER</option>
+                  <option value="LIFE">LIFE</option>
+                </Select>
+                <Input
+                  type="number"
+                  min={50}
+                  value={prodBase}
+                  onChange={(e) => setProdBase(Number(e.target.value))}
+                  placeholder="Base ($)"
+                />
+                <Button
+                  size="sm"
+                  disabled={prodCode.length < 2 || prodName.length < 2 || createProductMutation.isPending}
+                  onClick={() => createProductMutation.mutate()}
+                >
+                  Add Product
+                </Button>
+              </div>
+              <div className="space-y-2">
+                {(products || []).map((p) => (
+                  <div key={p.id} className="flex items-center justify-between rounded border border-slate-200 p-2.5 text-xs">
+                    <div>
+                      <span className="font-bold text-slate-900">{p.name}</span>{' '}
+                      <span className="font-mono text-slate-500">({p.code})</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge status={p.isActive ? 'ACTIVE' : 'INACTIVE'} />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => toggleProductMutation.mutate({ id: p.id, isActive: !p.isActive })}
+                      >
+                        {p.isActive ? 'Disable' : 'Enable'}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <h2 className="font-bold text-slate-900">User & Role Governance</h2>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {(users || []).map((u) => (
+                <div key={u.id} className="flex items-center justify-between rounded border border-slate-200 p-2.5 text-xs">
+                  <div>
+                    <div className="font-bold text-slate-900">
+                      {u.firstName} {u.lastName} ({u.email})
+                    </div>
+                    <div className="mt-0.5 flex gap-1">
+                      {u.roles.map((r) => (
+                        <Badge key={r} status={r} />
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => toggleUserMutation.mutate({ id: u.id, roles: u.roles, isActive: !u.isActive })}
+                  >
+                    {u.isActive ? 'Deactivate' : 'Activate'}
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
 
         <Card>
           <CardHeader>

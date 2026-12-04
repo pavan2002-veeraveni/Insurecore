@@ -250,6 +250,8 @@ export const claimsService = {
           policy: { include: { product: { select: { name: true, code: true } } } },
           customer: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
           evidence: { select: { id: true, fileName: true, mimeType: true } },
+          assessments: { select: { id: true, recommendedAmount: true, fraudRiskFlag: true } },
+          appeals: { select: { id: true, appealNumber: true, status: true, reason: true } },
           settlement: { select: { id: true, settlementNumber: true, status: true, settlementAmount: true } },
         },
         orderBy: { createdAt: 'desc' },
