@@ -71,6 +71,15 @@ interface AdminProductRow {
   isActive: boolean;
 }
 
+interface AdminCoverageRow {
+  id: string;
+  code: string;
+  name: string;
+  defaultLimit: string;
+  baseRate: string;
+  isOptional: boolean;
+}
+
 export default function AdminPortalPage() {
   const { notify } = useAuth();
   const queryClient = useQueryClient();
@@ -78,6 +87,10 @@ export default function AdminPortalPage() {
   const [prodName, setProdName] = useState('');
   const [prodCategory, setProdCategory] = useState('AUTO');
   const [prodBase, setProdBase] = useState(500);
+  const [covCode, setCovCode] = useState('');
+  const [covName, setCovName] = useState('');
+  const [covLimit, setCovLimit] = useState(25000);
+  const [covRate, setCovRate] = useState(120);
 
   const { data: report, isLoading: repLoading } = useQuery({
     queryKey: ['admin-reports'],
@@ -99,6 +112,11 @@ export default function AdminPortalPage() {
     queryFn: async () => (await apiFetch<AdminProductRow[]>('/products?includeInactive=true')).data,
   });
 
+  const { data: coverages } = useQuery({
+    queryKey: ['admin-coverages'],
+    queryFn: async () => (await apiFetch<AdminCoverageRow[]>('/coverages', { skipAuth: true })).data,
+  });
+
   const createProductMutation = useMutation({
     mutationFn: () =>
       apiFetch('/products', {
@@ -118,6 +136,28 @@ export default function AdminPortalPage() {
       setProdName('');
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
       notify('Product created and audited', 'success');
+    },
+    onError: (err) => notify((err as Error).message, 'error'),
+  });
+
+  const createCoverageMutation = useMutation({
+    mutationFn: () =>
+      apiFetch('/coverages', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: covCode,
+          name: covName,
+          description: `${covName} coverage benefit`,
+          defaultLimit: Number(covLimit),
+          baseRate: Number(covRate),
+          isOptional: true,
+        }),
+      }),
+    onSuccess: () => {
+      setCovCode('');
+      setCovName('');
+      queryClient.invalidateQueries({ queryKey: ['admin-coverages'] });
+      notify('Coverage definition added', 'success');
     },
     onError: (err) => notify((err as Error).message, 'error'),
   });
@@ -281,6 +321,40 @@ export default function AdminPortalPage() {
                         {p.isActive ? 'Disable' : 'Enable'}
                       </Button>
                     </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <h2 className="font-bold text-slate-900">Coverage Definitions</h2>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-2 sm:grid-cols-5">
+                <Input placeholder="Code (e.g. GLASS)" value={covCode} onChange={(e) => setCovCode(e.target.value)} />
+                <Input placeholder="Coverage Name" value={covName} onChange={(e) => setCovName(e.target.value)} />
+                <Input type="number" min={500} value={covLimit} onChange={(e) => setCovLimit(Number(e.target.value))} placeholder="Limit ($)" />
+                <Input type="number" min={10} value={covRate} onChange={(e) => setCovRate(Number(e.target.value))} placeholder="Rate ($)" />
+                <Button
+                  size="sm"
+                  disabled={covCode.length < 2 || covName.length < 2 || createCoverageMutation.isPending}
+                  onClick={() => createCoverageMutation.mutate()}
+                >
+                  Add Coverage
+                </Button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(coverages || []).map((c) => (
+                  <div key={c.id} className="flex items-center justify-between rounded border border-slate-200 p-2.5 text-xs">
+                    <div>
+                      <span className="font-bold text-slate-900">{c.name}</span>{' '}
+                      <span className="font-mono text-slate-500">({c.code})</span>
+                    </div>
+                    <span className="font-semibold text-indigo-700">
+                      ${Number(c.baseRate).toFixed(0)} / Limit ${Number(c.defaultLimit).toLocaleString()}
+                    </span>
                   </div>
                 ))}
               </div>

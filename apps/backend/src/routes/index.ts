@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import { env } from '../config/env';
+import { prisma } from '../config/prisma';
+import { isRedisAvailable } from '../config/redis';
 import { agentsRouter } from '../modules/agents/agents.routes';
 import { auditRouter } from '../modules/audit/audit.routes';
 import { authRouter } from '../modules/auth/auth.routes';
@@ -17,6 +20,26 @@ import { underwritingRouter } from '../modules/underwriting/underwriting.routes'
 import { usersRouter } from '../modules/users/users.routes';
 
 export const apiV1Router = Router();
+
+apiV1Router.get('/health', (_req, res) => {
+  res.json({ success: true, data: { status: 'ok', service: 'backend', env: env.nodeEnv } });
+});
+
+apiV1Router.get('/ready', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({
+      success: true,
+      data: {
+        status: 'ready',
+        database: 'connected',
+        redis: isRedisAvailable() ? 'connected' : 'optional-or-disconnected',
+      },
+    });
+  } catch {
+    res.status(503).json({ success: false, error: { code: 'NOT_READY', message: 'Database disconnected' } });
+  }
+});
 
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/users', usersRouter);

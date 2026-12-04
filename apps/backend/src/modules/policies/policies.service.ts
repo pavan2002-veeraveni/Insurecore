@@ -273,6 +273,24 @@ export const policiesService = {
     return endorsement;
   },
 
+  async listPendingEndorsements() {
+    return prisma.endorsement.findMany({
+      where: { status: 'PENDING' },
+      include: {
+        policy: {
+          select: {
+            id: true,
+            policyNumber: true,
+            deductible: true,
+            product: { select: { name: true } },
+            customer: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  },
+
   async decideEndorsement(
     policyId: string,
     endorsementId: string,

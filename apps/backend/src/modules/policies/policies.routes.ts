@@ -9,6 +9,20 @@ import { policiesService } from './policies.service';
 
 export const policiesRouter = Router();
 
+policiesRouter.get(
+  '/endorsements/pending',
+  authenticate,
+  authorizeRoles(RoleName.UNDERWRITER, RoleName.ADMIN),
+  async (req, res, next) => {
+    try {
+      const items = await policiesService.listPendingEndorsements();
+      return sendSuccess(req, res, items);
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 policiesRouter.post(
   '/issue',
   authenticate,
